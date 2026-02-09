@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sparks-postgres
+    environment:
+      POSTGRES_DB: sparks
+      POSTGRES_USER: sparks
+      POSTGRES_PASSWORD: sparks_dev_password
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

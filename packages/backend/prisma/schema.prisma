@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum FileFormat {
+  PDF
+  DOCX
+}
+
+enum JobSource {
+  INDEED
+  GLASSDOOR
+  MANUAL
+}
+
+enum GenerationStatus {
+  QUEUED
+  PROCESSING
+  VALIDATING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id             String     @id @default(uuid())
+  email          String     @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  role           UserRole   @default(USER)
+  status         UserStatus @default(PENDING)
+  statusChangedAt DateTime?
+  statusChangedBy String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  refreshTokens  RefreshToken[]
+  baseResumes    BaseResume[]
+  generations    Generation[]
+  auditLogs      AuditLog[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  deviceLabel String   @default("web")
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model BaseResume {
+  id            String     @id @default(uuid())
+  userId        String
+  originalName  String
+  storagePath   String
+  fileFormat    FileFormat
+  fileSizeBytes Int
+  isActive      Boolean    @default(false)
+  parsedContent Json?
+  rawText       String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  generations   Generation[]
+
+  @@index([userId])
+  @@map("base_resumes")
+}
+
+model JobPost {
+  id          String    @id @default(uuid())
+  title       String
+  company     String
+  description String
+  url         String?
+  source      JobSource
+  createdAt   DateTime  @default(now())
+
+  generations Generation[]
+
+  @@map("job_posts")
+}
+
+model Generation {
+  id                String           @id @default(uuid())
+  userId            String
+  baseResumeId      String
+  jobPostId         String
+  status            GenerationStatus @default(QUEUED)
+  generatedPdfPath  String?
+  generatedDocxPath String?
+  generatedFileName String?
+  promptTokens      Int?
+  completionTokens  Int?
+  totalTokens       Int?
+  modelUsed         String?
+  llmRawResponse    String?
+  validationResult  Json?
+  validationPassed  Boolean?
+  errorMessage      String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  completedAt       DateTime?
+
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  baseResume        BaseResume       @relation(fields: [baseResumeId], references: [id])
+  jobPost           JobPost          @relation(fields: [jobPostId], references: [id])
+  downloads         Download[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("generations")
+}
+
+model Download {
+  id            String    @id @default(uuid())
+  generationId  String
+  fileFormat    FileFormat
+  downloadToken String    @unique
+  expiresAt     DateTime
+  downloadedAt  DateTime?
+  createdAt     DateTime  @default(now())
+
+  generation    Generation @relation(fields: [generationId], references: [id], onDelete: Cascade)
+
+  @@index([downloadToken])
+  @@map("downloads")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@map("audit_logs")
+}

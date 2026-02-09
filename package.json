@@ -1,0 +1,23 @@
+{
+  "name": "sparks",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "packages/backend",
+    "packages/frontend",
+    "packages/extension"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev -w @sparks/backend",
+    "dev:frontend": "npm run dev -w @sparks/frontend",
+    "dev:extension": "npm run dev -w @sparks/extension",
+    "build:shared": "npm run build -w @sparks/shared",
+    "build:backend": "npm run build -w @sparks/backend",
+    "build:frontend": "npm run build -w @sparks/frontend",
+    "build:extension": "npm run build -w @sparks/extension",
+    "db:migrate": "npm run db:migrate -w @sparks/backend",
+    "db:seed": "npm run db:seed -w @sparks/backend",
+    "db:generate": "npm run db:generate -w @sparks/backend"
+  }
+}
