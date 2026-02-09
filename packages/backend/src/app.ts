@@ -31,7 +31,19 @@ app.use(helmet({
     },
   },
 }));
-app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (mobile apps, curl, etc.)
+    if (!origin) return callback(null, true);
+    // Allow chrome extensions
+    if (origin.startsWith('chrome-extension://')) return callback(null, true);
+    // Allow configured origins
+    const allowed = Array.isArray(env.CORS_ORIGIN) ? env.CORS_ORIGIN : [env.CORS_ORIGIN];
+    if (allowed.includes(origin)) return callback(null, true);
+    callback(new Error('Not allowed by CORS'));
+  },
+  credentials: true,
+}));
 app.use(generalLimiter);
 
 // Body parsing

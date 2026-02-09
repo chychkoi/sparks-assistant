@@ -48,7 +48,7 @@ async function handleMessage(message: any): Promise<any> {
 
     case 'DOWNLOAD_FILE': {
       const { url, filename } = message;
-      chrome.downloads.download({ url: `http://localhost:3000${url}`, filename });
+      chrome.downloads.download({ url: `http://128.140.13.117:3001${url}`, filename });
       return { success: true };
     }
 
