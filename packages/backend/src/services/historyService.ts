@@ -6,23 +6,38 @@ interface PaginationParams {
   limit: number;
   sortBy: string;
   order: string;
+  search?: string;
+  status?: string;
 }
 
 export async function listGenerations(userId: string, params: PaginationParams) {
-  const { page, limit, sortBy, order } = params;
+  const { page, limit, sortBy, order, search, status } = params;
   const skip = (page - 1) * limit;
+
+  const where: any = { userId };
+
+  if (search) {
+    where.OR = [
+      { jobPost: { title: { contains: search, mode: 'insensitive' } } },
+      { jobPost: { company: { contains: search, mode: 'insensitive' } } },
+    ];
+  }
+
+  if (status) {
+    where.status = status;
+  }
 
   const [generations, total] = await Promise.all([
     prisma.generation.findMany({
-      where: { userId },
+      where,
       include: {
-        jobPost: { select: { title: true, company: true, source: true } },
+        jobPost: { select: { title: true, company: true, source: true, description: true, url: true } },
       },
       orderBy: { [sortBy]: order },
       skip,
       take: limit,
     }),
-    prisma.generation.count({ where: { userId } }),
+    prisma.generation.count({ where }),
   ]);
 
   return {

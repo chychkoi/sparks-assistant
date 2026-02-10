@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import * as historyApi from '../api/history';
 import * as generationApi from '../api/generation';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -13,11 +13,18 @@ export function History() {
   const [generating, setGenerating] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
-  const [pollingIds, setPollingIds] = useState<Set<string>>(new Set());
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const fetchGenerations = useCallback(async (page = 1) => {
+  const fetchGenerations = useCallback(async (page = 1, searchQuery = search, status = statusFilter) => {
     try {
-      const data = await historyApi.listGenerations({ page, limit: 20 });
+      const params: any = { page, limit: 20 };
+      if (searchQuery) params.search = searchQuery;
+      if (status) params.status = status;
+      const data = await historyApi.listGenerations(params);
       setGenerations(data.generations || []);
       setPagination(data.pagination || { page: 1, totalPages: 1, total: 0 });
     } catch {
@@ -25,11 +32,26 @@ export function History() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [search, statusFilter]);
 
   useEffect(() => {
     fetchGenerations();
   }, [fetchGenerations]);
+
+  // Debounce search input
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setSearch(value);
+      fetchGenerations(1, value, statusFilter);
+    }, 300);
+  };
+
+  const handleStatusChange = (value: string) => {
+    setStatusFilter(value);
+    fetchGenerations(1, search, value);
+  };
 
   // Poll for active generations
   useEffect(() => {
@@ -86,6 +108,30 @@ export function History() {
 
       {showForm && <GenerationForm onSubmit={handleGenerate} loading={generating} onCancel={() => setShowForm(false)} />}
 
+      <div className="flex items-center gap-4 mb-4">
+        <div className="flex-1">
+          <input
+            type="text"
+            placeholder="Search by job title or company..."
+            value={searchInput}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="input w-full"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => handleStatusChange(e.target.value)}
+          className="input w-48"
+        >
+          <option value="">All Statuses</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="FAILED">Failed</option>
+          <option value="PROCESSING">Processing</option>
+          <option value="QUEUED">Queued</option>
+          <option value="VALIDATING">Validating</option>
+        </select>
+      </div>
+
       {generations.length === 0 ? (
         <p className="text-gray-500 text-center py-8">No generations yet. Create one to get started!</p>
       ) : (
@@ -103,46 +149,124 @@ export function History() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {generations.map((gen: any) => (
-                <tr key={gen.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 text-sm text-gray-900">{gen.jobPost?.title || 'N/A'}</td>
-                  <td className="px-6 py-4 text-sm text-gray-600">{gen.jobPost?.company || 'N/A'}</td>
-                  <td className="px-6 py-4 text-sm text-gray-600">{gen.jobPost?.source || 'N/A'}</td>
-                  <td className="px-6 py-4"><StatusBadge status={gen.status} /></td>
-                  <td className="px-6 py-4 text-sm text-gray-500">{new Date(gen.createdAt).toLocaleDateString()}</td>
-                  <td className="px-6 py-4">
-                    {gen.status === 'COMPLETED' && (
-                      <div className="flex space-x-2">
-                        <button onClick={() => handleDownload(gen.id, 'pdf')} className="text-sm text-primary-600 hover:text-primary-700">PDF</button>
-                        <button onClick={() => handleDownload(gen.id, 'docx')} className="text-sm text-primary-600 hover:text-primary-700">DOCX</button>
-                      </div>
-                    )}
-                    {gen.status === 'FAILED' && (
-                      <span className="text-xs text-red-500" title={gen.errorMessage}>Failed</span>
-                    )}
-                  </td>
-                </tr>
+                <GenerationRow
+                  key={gen.id}
+                  gen={gen}
+                  expanded={expandedId === gen.id}
+                  onToggle={() => setExpandedId(expandedId === gen.id ? null : gen.id)}
+                  onDownload={handleDownload}
+                />
               ))}
             </tbody>
           </table>
         </div>
       )}
 
-      {pagination.totalPages > 1 && (
-        <div className="flex justify-center mt-4 space-x-2">
-          {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((page) => (
+      <div className="flex items-center justify-between mt-4">
+        <span className="text-sm text-gray-600">
+          {pagination.total} result{pagination.total !== 1 ? 's' : ''}
+        </span>
+        {pagination.totalPages > 1 && (
+          <div className="flex items-center space-x-3">
             <button
-              key={page}
-              onClick={() => fetchGenerations(page)}
-              className={`px-3 py-1 rounded text-sm ${
-                page === pagination.page ? 'bg-primary-600 text-white' : 'bg-white text-gray-700 border hover:bg-gray-50'
-              }`}
+              onClick={() => fetchGenerations(pagination.page - 1)}
+              disabled={pagination.page <= 1}
+              className="px-3 py-1 rounded text-sm bg-white text-gray-700 border hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {page}
+              Previous
             </button>
-          ))}
-        </div>
-      )}
+            <span className="text-sm text-gray-600">
+              Page {pagination.page} of {pagination.totalPages}
+            </span>
+            <button
+              onClick={() => fetchGenerations(pagination.page + 1)}
+              disabled={pagination.page >= pagination.totalPages}
+              className="px-3 py-1 rounded text-sm bg-white text-gray-700 border hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+function GenerationRow({
+  gen,
+  expanded,
+  onToggle,
+  onDownload,
+}: {
+  gen: any;
+  expanded: boolean;
+  onToggle: () => void;
+  onDownload: (genId: string, format: 'pdf' | 'docx') => void;
+}) {
+  return (
+    <>
+      <tr className="hover:bg-gray-50 cursor-pointer" onClick={onToggle}>
+        <td className="px-6 py-4 text-sm text-gray-900">
+          <div className="flex items-center">
+            <span className={`mr-2 text-gray-400 transition-transform ${expanded ? 'rotate-90' : ''}`}>&#9654;</span>
+            {gen.jobPost?.title || 'N/A'}
+          </div>
+        </td>
+        <td className="px-6 py-4 text-sm text-gray-600">{gen.jobPost?.company || 'N/A'}</td>
+        <td className="px-6 py-4 text-sm text-gray-600">{gen.jobPost?.source || 'N/A'}</td>
+        <td className="px-6 py-4"><StatusBadge status={gen.status} /></td>
+        <td className="px-6 py-4 text-sm text-gray-500">{new Date(gen.createdAt).toLocaleDateString()}</td>
+        <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
+          {gen.status === 'COMPLETED' && (
+            <div className="flex space-x-2">
+              <button onClick={() => onDownload(gen.id, 'pdf')} className="text-sm text-primary-600 hover:text-primary-700">PDF</button>
+              <button onClick={() => onDownload(gen.id, 'docx')} className="text-sm text-primary-600 hover:text-primary-700">DOCX</button>
+            </div>
+          )}
+          {gen.status === 'FAILED' && (
+            <span className="text-xs text-red-500" title={gen.errorMessage}>Failed</span>
+          )}
+        </td>
+      </tr>
+      {expanded && gen.jobPost && (
+        <tr>
+          <td colSpan={6} className="px-6 py-4 bg-gray-50">
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase mb-1">Job Title</h4>
+                  <p className="text-sm text-gray-900">{gen.jobPost.title}</p>
+                </div>
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase mb-1">Company</h4>
+                  <p className="text-sm text-gray-900">{gen.jobPost.company}</p>
+                </div>
+              </div>
+              {gen.jobPost.url && (
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase mb-1">Job URL</h4>
+                  <a href={gen.jobPost.url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary-600 hover:underline break-all">
+                    {gen.jobPost.url}
+                  </a>
+                </div>
+              )}
+              <div>
+                <h4 className="text-xs font-semibold text-gray-500 uppercase mb-1">Job Description</h4>
+                <div className="text-sm text-gray-700 whitespace-pre-wrap max-h-64 overflow-y-auto bg-white border border-gray-200 rounded-lg p-3">
+                  {gen.jobPost.description}
+                </div>
+              </div>
+              {gen.errorMessage && (
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase mb-1">Error</h4>
+                  <p className="text-sm text-red-600">{gen.errorMessage}</p>
+                </div>
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

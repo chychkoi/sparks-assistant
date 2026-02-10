@@ -33,6 +33,8 @@ export const paginationSchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(20),
   sortBy: z.enum(['createdAt', 'updatedAt', 'status']).default('createdAt'),
   order: z.enum(['asc', 'desc']).default('desc'),
+  search: z.string().max(200).optional(),
+  status: z.enum(['QUEUED', 'PROCESSING', 'VALIDATING', 'COMPLETED', 'FAILED']).optional(),
 });
 
 export const analyticsQuerySchema = z.object({
