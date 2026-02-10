@@ -26,6 +26,7 @@ enum FileFormat {
 enum JobSource {
   INDEED
   GLASSDOOR
+  WELLFOUND
   MANUAL
 }
 
