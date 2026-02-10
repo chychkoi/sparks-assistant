@@ -79,6 +79,9 @@ export async function deleteResume(userId: string, resumeId: string) {
   const resume = await prisma.baseResume.findFirst({ where: { id: resumeId, userId } });
   if (!resume) throw new NotFoundError('Resume not found');
 
+  // Delete related generations first
+  await prisma.generation.deleteMany({ where: { baseResumeId: resumeId } });
+
   try {
     await unlink(resume.storagePath);
   } catch {

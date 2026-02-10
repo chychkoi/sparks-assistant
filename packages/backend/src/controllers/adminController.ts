@@ -22,3 +22,8 @@ export async function getAnalytics(req: Request, res: Response): Promise<void> {
   const analytics = await adminService.getAnalytics(startDate as string, endDate as string);
   res.json({ analytics });
 }
+
+export async function resetUserPassword(req: Request, res: Response): Promise<void> {
+  const result = await adminService.resetUserPassword(req.params.id, req.body.newPassword, req.user!.sub);
+  res.json(result);
+}

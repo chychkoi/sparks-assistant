@@ -331,6 +331,7 @@ function GenerationForm({
               <option value="MANUAL">Manual</option>
               <option value="INDEED">Indeed</option>
               <option value="GLASSDOOR">Glassdoor</option>
+              <option value="WELLFOUND">Wellfound</option>
             </select>
           </div>
         </div>

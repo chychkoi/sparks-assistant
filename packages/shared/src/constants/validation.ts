@@ -21,7 +21,7 @@ export const generationRequestSchema = z.object({
   company: z.string().min(1, 'Company name is required').max(200),
   jobDescription: z.string().min(50, 'Job description must be at least 50 characters').max(20000),
   jobUrl: z.string().url().optional().or(z.literal('')),
-  source: z.enum(['INDEED', 'GLASSDOOR', 'MANUAL']),
+  source: z.enum(['INDEED', 'GLASSDOOR', 'WELLFOUND', 'MANUAL']),
 });
 
 export const updateUserStatusSchema = z.object({
@@ -40,4 +40,8 @@ export const paginationSchema = z.object({
 export const analyticsQuerySchema = z.object({
   startDate: z.string().datetime().optional(),
   endDate: z.string().datetime().optional(),
+});
+
+export const resetPasswordSchema = z.object({
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(100),
 });

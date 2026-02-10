@@ -31,7 +31,7 @@ export interface GenerationRequest {
   company: string;
   jobDescription: string;
   jobUrl?: string;
-  source: 'INDEED' | 'GLASSDOOR' | 'MANUAL';
+  source: 'INDEED' | 'GLASSDOOR' | 'WELLFOUND' | 'MANUAL';
 }
 
 export interface GenerationStatusResponse {

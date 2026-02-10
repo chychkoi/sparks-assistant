@@ -5,7 +5,7 @@
   "description": "Generate tailored, ATS-friendly resumes from job postings",
   "permissions": ["activeTab", "storage", "downloads"],
   "action": {
-    "default_popup": "src/popup/index.html",
+    "default_popup": "dist/src/popup/index.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -19,21 +19,26 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.indeed.com/viewjob*",
-        "https://www.indeed.com/jobs*",
-        "https://indeed.com/viewjob*",
-        "https://indeed.com/jobs*"
+        "https://www.indeed.com/*",
+        "https://indeed.com/*"
       ],
       "js": ["dist/content-indeed.js"]
     },
     {
       "matches": [
-        "https://www.glassdoor.com/job-listing/*",
-        "https://www.glassdoor.com/Job/*",
-        "https://glassdoor.com/job-listing/*",
-        "https://glassdoor.com/Job/*"
+        "https://www.glassdoor.com/*",
+        "https://glassdoor.com/*"
       ],
       "js": ["dist/content-glassdoor.js"]
+    },
+    {
+      "matches": [
+        "https://wellfound.com/jobs/*",
+        "https://www.wellfound.com/jobs/*",
+        "https://angel.co/jobs/*",
+        "https://www.angel.co/jobs/*"
+      ],
+      "js": ["dist/content-wellfound.js"]
     }
   ],
   "icons": {

@@ -8,4 +8,4 @@ export interface JobPost {
   createdAt: string;
 }
 
-export type JobSource = 'INDEED' | 'GLASSDOOR' | 'MANUAL';
+export type JobSource = 'INDEED' | 'GLASSDOOR' | 'WELLFOUND' | 'MANUAL';

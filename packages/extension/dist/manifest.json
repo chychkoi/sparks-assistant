@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Sparks - AI Resume Assistant",
+  "version": "1.0.0",
+  "description": "Generate tailored, ATS-friendly resumes from job postings",
+  "permissions": ["activeTab", "storage", "downloads"],
+  "action": {
+    "default_popup": "dist/src/popup/index.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "dist/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.indeed.com/*",
+        "https://indeed.com/*"
+      ],
+      "js": ["dist/content-indeed.js"]
+    },
+    {
+      "matches": [
+        "https://www.glassdoor.com/*",
+        "https://glassdoor.com/*"
+      ],
+      "js": ["dist/content-glassdoor.js"]
+    },
+    {
+      "matches": [
+        "https://wellfound.com/jobs/*",
+        "https://www.wellfound.com/jobs/*",
+        "https://angel.co/jobs/*",
+        "https://www.angel.co/jobs/*"
+      ],
+      "js": ["dist/content-wellfound.js"]
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

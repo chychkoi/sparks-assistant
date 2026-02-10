@@ -1,5 +1,7 @@
 // Glassdoor job page parser
 (function () {
+  let lastSentTitle = '';
+
   function parseGlassdoorJob(): { title: string; company: string; description: string; url: string } | null {
     try {
       const title =
@@ -28,12 +30,42 @@
     }
   }
 
-  const jobData = parseGlassdoorJob();
-  if (jobData) {
-    chrome.runtime.sendMessage({
-      type: 'JOB_PARSED',
-      source: 'GLASSDOOR',
-      data: jobData,
-    });
+  function trySend(): boolean {
+    const jobData = parseGlassdoorJob();
+    if (jobData && jobData.title !== lastSentTitle) {
+      lastSentTitle = jobData.title;
+      chrome.runtime.sendMessage({
+        type: 'JOB_PARSED',
+        source: 'GLASSDOOR',
+        data: jobData,
+      });
+      return true;
+    }
+    return false;
   }
+
+  // Listen for re-parse requests from popup
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.type === 'REQUEST_JOB_DATA') {
+      const jobData = parseGlassdoorJob();
+      if (jobData) {
+        lastSentTitle = jobData.title;
+        chrome.runtime.sendMessage({ type: 'JOB_PARSED', source: 'GLASSDOOR', data: jobData });
+        sendResponse({ jobData: { data: jobData, source: 'GLASSDOOR' } });
+      } else {
+        sendResponse({ jobData: null });
+      }
+      return true;
+    }
+  });
+
+  // Try immediately
+  trySend();
+
+  // Watch for dynamic content changes
+  const observer = new MutationObserver(() => {
+    trySend();
+  });
+
+  observer.observe(document.body, { childList: true, subtree: true });
 })();

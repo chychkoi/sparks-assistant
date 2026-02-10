@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { prisma } from '../config/database.js';
 import { NotFoundError } from '../utils/errors.js';
 import type { UserStatus } from '@sparks/shared';
@@ -104,11 +105,12 @@ export async function getAnalytics(startDate?: string, endDate?: string) {
         select: { id: true, source: true },
       });
       const sourceMap = new Map(jobs.map((j) => [j.id, j.source]));
-      const breakdown = { indeed: 0, glassdoor: 0, manual: 0 };
+      const breakdown = { indeed: 0, glassdoor: 0, wellfound: 0, manual: 0 };
       for (const g of groups) {
         const source = sourceMap.get(g.jobPostId);
         if (source === 'INDEED') breakdown.indeed += g._count;
         else if (source === 'GLASSDOOR') breakdown.glassdoor += g._count;
+        else if (source === 'WELLFOUND') breakdown.wellfound += g._count;
         else breakdown.manual += g._count;
       }
       return breakdown;
@@ -137,4 +139,26 @@ export async function getAnalytics(startDate?: string, endDate?: string) {
     },
     dailyStats: [], // Simplified for now
   };
+}
+
+export async function resetUserPassword(userId: string, newPassword: string, adminId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new NotFoundError('User not found');
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: adminId,
+      action: 'USER_PASSWORD_RESET',
+      details: { targetUserId: userId },
+    },
+  });
+
+  return { message: 'Password reset successfully' };
 }

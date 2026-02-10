@@ -4,6 +4,7 @@ import { resolve } from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  base: '',
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -13,6 +14,7 @@ export default defineConfig({
         background: resolve(__dirname, 'src/background/serviceWorker.ts'),
         'content-indeed': resolve(__dirname, 'src/content/indeed.ts'),
         'content-glassdoor': resolve(__dirname, 'src/content/glassdoor.ts'),
+        'content-wellfound': resolve(__dirname, 'src/content/wellfound.ts'),
       },
       output: {
         entryFileNames: '[name].js',

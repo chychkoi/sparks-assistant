@@ -11,6 +11,47 @@ interface JobData {
   url: string;
 }
 
+interface GenerationState {
+  generationId: string;
+  status: string;
+  fileName: string | null;
+}
+
+function saveGenerationState(state: GenerationState | null): void {
+  if (state) {
+    chrome.storage.local.set({ generationState: state });
+  } else {
+    chrome.storage.local.remove('generationState');
+  }
+}
+
+function loadGenerationState(): Promise<GenerationState | null> {
+  return new Promise((resolve) => {
+    chrome.storage.local.get('generationState', (result) => {
+      resolve(result.generationState || null);
+    });
+  });
+}
+
+async function fetchJobData(): Promise<{ data: JobData; source: string } | null> {
+  // First try asking the content script on the active tab directly
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id) {
+      const response = await chrome.tabs.sendMessage(tab.id, { type: 'REQUEST_JOB_DATA' });
+      if (response?.jobData) return response.jobData;
+    }
+  } catch {
+    // Content script not available on this tab
+  }
+  // Fall back to cached data in service worker
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: 'GET_JOB_DATA' }, (response) => {
+      resolve(response?.jobData || null);
+    });
+  });
+}
+
 export function Popup() {
   const [view, setView] = useState<View>('loading');
   const [jobData, setJobData] = useState<{ data: JobData; source: string } | null>(null);
@@ -29,14 +70,30 @@ export function Popup() {
       return;
     }
 
-    // Check for cached job data from content script
-    chrome.runtime.sendMessage({ type: 'GET_JOB_DATA' }, (response) => {
-      if (response?.jobData) {
-        setJobData(response.jobData);
-        setView('generate');
-      } else {
-        setView('generate');
-      }
+    // Check for active generation
+    const saved = await loadGenerationState();
+    if (saved && saved.status !== 'COMPLETED' && saved.status !== 'FAILED') {
+      setGenerationId(saved.generationId);
+      setView('status');
+      return;
+    }
+
+    // If completed/failed, keep it so user can see results
+    if (saved && saved.status === 'COMPLETED') {
+      setGenerationId(saved.generationId);
+      setView('status');
+      return;
+    }
+
+    // Clear failed state and go to generate
+    if (saved && saved.status === 'FAILED') {
+      saveGenerationState(null);
+    }
+
+    // Request fresh job data from the active tab's content script
+    fetchJobData().then((data) => {
+      if (data) setJobData(data);
+      setView('generate');
     });
   }
 
@@ -50,10 +107,12 @@ export function Popup() {
           jobData={jobData}
           onGenerate={(id) => {
             setGenerationId(id);
+            saveGenerationState({ generationId: id, status: 'QUEUED', fileName: null });
             setView('status');
           }}
           onLogout={() => {
             logout();
+            saveGenerationState(null);
             setView('login');
           }}
           onError={(msg) => {
@@ -65,14 +124,24 @@ export function Popup() {
       {view === 'status' && generationId && (
         <StatusView
           generationId={generationId}
-          onBack={() => setView('generate')}
+          onBack={async () => {
+            saveGenerationState(null);
+            const data = await fetchJobData();
+            if (data) setJobData(data);
+            setView('generate');
+          }}
           onError={(msg) => {
+            saveGenerationState(null);
             setError(msg);
             setView('error');
           }}
         />
       )}
-      {view === 'error' && <ErrorView message={error} onBack={() => setView('generate')} />}
+      {view === 'error' && <ErrorView message={error} onBack={async () => {
+        const data = await fetchJobData();
+        if (data) setJobData(data);
+        setView('generate');
+      }} />}
     </div>
   );
 }
@@ -139,20 +208,29 @@ function GenerateView({
   onError: (msg: string) => void;
 }) {
   const [loading, setLoading] = useState(false);
+  const [localJobData, setLocalJobData] = useState(jobData);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    const data = await fetchJobData();
+    setLocalJobData(data);
+    setRefreshing(false);
+  };
 
   const handleGenerate = async () => {
-    if (!jobData) return;
+    if (!localJobData) return;
     setLoading(true);
     try {
       chrome.runtime.sendMessage(
         {
           type: 'GENERATE',
           data: {
-            jobTitle: jobData.data.title,
-            company: jobData.data.company,
-            jobDescription: jobData.data.description,
-            jobUrl: jobData.data.url,
-            source: jobData.source,
+            jobTitle: localJobData.data.title,
+            company: localJobData.data.company,
+            jobDescription: localJobData.data.description,
+            jobUrl: localJobData.data.url,
+            source: localJobData.source,
           },
         },
         (response) => {
@@ -172,21 +250,38 @@ function GenerateView({
 
   return (
     <div>
-      {jobData ? (
+      {localJobData ? (
         <>
-          <div className="job-card">
-            <div className="job-title">{jobData.data.title}</div>
-            <div className="job-company">{jobData.data.company} ({jobData.source})</div>
-            <div className="job-desc">{jobData.data.description.substring(0, 200)}...</div>
+          <div className="job-card" style={{ maxHeight: 300, overflowY: 'auto' }}>
+            <div className="job-field">
+              <div className="job-label">Title</div>
+              <div className="job-value">{localJobData.data.title}</div>
+            </div>
+            <div className="job-field">
+              <div className="job-label">Company</div>
+              <div className="job-value">{localJobData.data.company} <span style={{ color: '#9ca3af', fontSize: 11 }}>({localJobData.source})</span></div>
+            </div>
+            <div className="job-field">
+              <div className="job-label">Description</div>
+              <div className="job-value" style={{ whiteSpace: 'pre-wrap' }}>{localJobData.data.description}</div>
+            </div>
           </div>
           <button onClick={handleGenerate} disabled={loading} className="btn btn-primary">
             {loading ? 'Starting...' : 'Generate Tailored Resume'}
           </button>
+          <button onClick={handleRefresh} disabled={refreshing} className="btn btn-secondary" style={{ marginTop: 8 }}>
+            {refreshing ? 'Refreshing...' : 'Refresh Job Data'}
+          </button>
         </>
       ) : (
-        <div className="info">
-          Navigate to a job posting on Indeed or Glassdoor to parse job details automatically.
-        </div>
+        <>
+          <div className="info">
+            Navigate to a job posting on Indeed or Glassdoor to parse job details automatically.
+          </div>
+          <button onClick={handleRefresh} disabled={refreshing} className="btn btn-secondary" style={{ marginTop: 8 }}>
+            {refreshing ? 'Refreshing...' : 'Try Again'}
+          </button>
+        </>
       )}
       <button onClick={onLogout} className="btn btn-secondary" style={{ marginTop: 8 }}>
         Sign Out
@@ -207,7 +302,19 @@ function StatusView({
   const [status, setStatus] = useState('QUEUED');
   const [fileName, setFileName] = useState<string | null>(null);
 
+  // Restore saved state on mount
   useEffect(() => {
+    loadGenerationState().then((saved) => {
+      if (saved && saved.generationId === generationId) {
+        setStatus(saved.status);
+        if (saved.fileName) setFileName(saved.fileName);
+      }
+    });
+  }, [generationId]);
+
+  useEffect(() => {
+    if (status === 'COMPLETED' || status === 'FAILED') return;
+
     const poll = setInterval(() => {
       chrome.runtime.sendMessage({ type: 'POLL_STATUS', generationId }, (response) => {
         if (response?.error) {
@@ -216,7 +323,9 @@ function StatusView({
           return;
         }
         setStatus(response.status);
-        if (response.generatedFileName) setFileName(response.generatedFileName);
+        const newFileName = response.generatedFileName || null;
+        if (newFileName) setFileName(newFileName);
+        saveGenerationState({ generationId, status: response.status, fileName: newFileName });
         if (response.status === 'COMPLETED' || response.status === 'FAILED') {
           clearInterval(poll);
         }
@@ -224,7 +333,7 @@ function StatusView({
     }, GENERATION_POLL_INTERVAL);
 
     return () => clearInterval(poll);
-  }, [generationId, onError]);
+  }, [generationId, status, onError]);
 
   const handleDownload = (format: 'pdf' | 'docx') => {
     chrome.runtime.sendMessage({ type: 'GET_DOWNLOAD_LINK', generationId, format }, (response) => {
@@ -266,7 +375,7 @@ function StatusView({
         <div className="error">Generation failed. Please try again.</div>
       )}
       <button onClick={onBack} className="btn btn-secondary" style={{ marginTop: 12 }}>
-        Back
+        {status === 'COMPLETED' ? 'New Generation' : 'Back'}
       </button>
     </div>
   );

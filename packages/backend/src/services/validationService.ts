@@ -1,8 +1,8 @@
 import type { ParsedResume, ValidationResult } from '@sparks/shared';
 
 const PLACEHOLDER_PATTERNS = [
-  /\[.*?\]/g,
-  /\{.*?\}/g,
+  /\[(?:INSERT|FILL|ADD|ENTER|YOUR)[^\]]*\]/gi,
+  /\{(?:INSERT|FILL|ADD|ENTER|YOUR)[^}]*\}/gi,
   /\bTBD\b/gi,
   /\bINSERT\b/gi,
   /\bPLACEHOLDER\b/gi,
@@ -11,6 +11,18 @@ const PLACEHOLDER_PATTERNS = [
   /\bXXX\b/g,
   /\bLorem ipsum\b/gi,
 ];
+
+function collectTextValues(obj: unknown): string[] {
+  const texts: string[] = [];
+  if (typeof obj === 'string') {
+    texts.push(obj);
+  } else if (Array.isArray(obj)) {
+    for (const item of obj) texts.push(...collectTextValues(item));
+  } else if (obj && typeof obj === 'object') {
+    for (const val of Object.values(obj)) texts.push(...collectTextValues(val));
+  }
+  return texts;
+}
 
 export function validateGeneration(
   generated: ParsedResume,
@@ -22,13 +34,16 @@ export function validateGeneration(
     atsFormatCheck: { passed: true, issues: [] },
   };
 
-  // 1. Placeholder scan
-  const allText = JSON.stringify(generated);
-  for (const pattern of PLACEHOLDER_PATTERNS) {
-    const matches = allText.match(pattern);
-    if (matches) {
-      result.placeholderScan.passed = false;
-      result.placeholderScan.issues.push(`Found placeholder text: ${matches.slice(0, 3).join(', ')}`);
+  // 1. Placeholder scan - check actual text values, not JSON structure
+  const allTexts = collectTextValues(generated);
+  for (const text of allTexts) {
+    for (const pattern of PLACEHOLDER_PATTERNS) {
+      pattern.lastIndex = 0;
+      const matches = text.match(pattern);
+      if (matches) {
+        result.placeholderScan.passed = false;
+        result.placeholderScan.issues.push(`Found placeholder text: ${matches.slice(0, 3).join(', ')}`);
+      }
     }
   }
 
@@ -58,7 +73,7 @@ export function validateGeneration(
     result.atsFormatCheck.passed = false;
     result.atsFormatCheck.issues.push('Missing candidate name');
   }
-  if (!generated.contactInfo?.email) {
+  if (!generated.contactInfo?.email && original.contactInfo?.email) {
     result.atsFormatCheck.passed = false;
     result.atsFormatCheck.issues.push('Missing email address');
   }
@@ -66,7 +81,8 @@ export function validateGeneration(
     result.atsFormatCheck.passed = false;
     result.atsFormatCheck.issues.push('No experience section');
   }
-  if (generated.skills.length === 0) {
+  const skillsEmpty = Array.isArray(generated.skills) ? generated.skills.length === 0 : Object.keys(generated.skills).length === 0;
+  if (skillsEmpty) {
     result.atsFormatCheck.passed = false;
     result.atsFormatCheck.issues.push('No skills listed');
   }

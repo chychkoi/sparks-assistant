@@ -17,7 +17,7 @@ export interface ParsedResume {
   summary: string;
   experience: Experience[];
   education: Education[];
-  skills: string[];
+  skills: string[] | Record<string, string[]>;
   certifications: string[];
   projects: Project[];
 }
